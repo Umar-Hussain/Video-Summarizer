@@ -5,23 +5,26 @@ import os
 Down_Dir = 'downloads' 
 os.makedirs(Down_Dir, exist_ok = True)
 
-def download_YT_audio(url:str):
+def download_YT_audio(url: str):
     output_path = os.path.join(Down_Dir, '%(title)s.%(ext)s')
     ydl_opts = {
         'format': 'bestaudio/best',
         'outtmpl': output_path,
-        "postprocessors": [
+        'windowsfilenames': True,
+        'postprocessors': [
             {
-            'key': 'FFmpegExtractAudio',
-            'preferredcodec': 'mp3',
-            'preferredquality': '192',
-        }]
+                'key': 'FFmpegExtractAudio',
+                'preferredcodec': 'mp3',
+                'preferredquality': '192',
+            }
+        ]
     }
-    with yt_dlp .YoutubeDL(ydl_opts) as ydl:
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info_dict = ydl.extract_info(url, download=True)
-        title = info_dict.get('title', None)
-        filename = f"{title}.mp3"
-        return os.path.join(Down_Dir, filename)
+        raw_filename = ydl.prepare_filename(info_dict)
+       
+        base, _ = os.path.splitext(raw_filename)
+        return base + '.mp3'
 
 
 def convert_to_wav(input_file:str):
@@ -41,7 +44,7 @@ def audio_chunks(wavpath:str, chuck_length:int=10)-> list:
         chunk_filename = f"{os.path.splitext(wavpath)[0]}_chunk_{i}.wav"
         chunk_audio.export(chunk_filename, format='wav')
         chunks.append(chunk_filename)
-        return chunks
+    return chunks
 def process_audio(url:str)->list:
     if url.startswith('http://') or url.startswith('https://'):
         mpp3_file = download_YT_audio(url)

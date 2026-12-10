@@ -83,8 +83,8 @@ Meeting recordings, lecture videos, and long-form YouTube content are easy to re
 ### Installation
 
 ```bash
-git clone https://github.com/<your-username>/video-summarizer.git
-cd video-summarizer
+git clone https://github.com/Umar-Hussain/Video-Summarizer.git
+cd Video-Summarizer
 
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1

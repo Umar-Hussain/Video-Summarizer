@@ -1,0 +1,11 @@
+# Enough to run the tests. Whisper, PyTorch and the embedding model are faked.
+pydub>=0.25.1
+audioop-lts>=0.2.1; python_version >= "3.13"
+langchain-core>=0.3.0
+langchain-mistralai>=0.2.0
+langchain-text-splitters>=0.3.0
+langchain-chroma>=0.1.4
+streamlit>=1.50.0
+fpdf2>=2.7.9
+python-dotenv>=1.0.0
+pytest>=8.0

@@ -5,11 +5,10 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
-from utils.audio_proocessor import process_audio
-from core.transcriber import transcribe_audio_chunks
-from core.summary import summary, geterate_title
-from core.exxtractor import extract_actions, extract_decisions, extract_questions
-from core.rag import build_chain, ask_questions
+from core.export import SECTIONS, items_to_markdown, to_json, to_pdf, to_text
+from core.pipeline import run_pipeline
+from core.rag import ask_questions
+from core.transcriber import WHISPER_MODELS, default_model
 
 load_dotenv()
 
@@ -33,29 +32,6 @@ def detect_media_kind(source: str) -> str:
     if ext in VIDEO_EXTENSIONS:
         return "video"
     return "video"  # sensible default
-
-
-# ---------------------------------------------------------------------------
-# Pipeline (same logic as your CLI version, unchanged)
-# ---------------------------------------------------------------------------
-def run_pipeline(source: str) -> dict:
-    chunks = process_audio(source)
-    transcript = transcribe_audio_chunks(chunks)
-    title = geterate_title(transcript[:300])
-    summmary = summary(transcript)
-    action_items = extract_actions(transcript)
-    questions = extract_questions(transcript)
-    decisions = extract_decisions(transcript)
-    rag_chain = build_chain(transcript)
-    return {
-        "title": title,
-        "transcript": transcript,
-        "summary": summmary,
-        "actions": action_items,
-        "questions": questions,
-        "decisions": decisions,
-        "rag_chain": rag_chain,
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +68,7 @@ with st.sidebar:
     )
 
     source_to_process = None
-    temp_file_path = None
+    uploaded_file = None
     detected_kind = "video"
 
     if input_mode == "YouTube URL":
@@ -110,12 +86,7 @@ with st.sidebar:
             type=["mp4", "mov", "mkv", "avi", "webm", "mp3", "wav", "m4a"],
         )
         if uploaded_file is not None:
-            suffix = Path(uploaded_file.name).suffix
-            tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-            tmp.write(uploaded_file.read())
-            tmp.close()
-            temp_file_path = tmp.name
-            source_to_process = temp_file_path
+            source_to_process = uploaded_file.name
             detected_kind = detect_media_kind(uploaded_file.name)
 
             kind_label = "🎵 Audio file" if detected_kind == "audio" else "🎬 Video file"
@@ -123,15 +94,22 @@ with st.sidebar:
 
     st.divider()
 
+    whisper_model = st.selectbox(
+        "Whisper model",
+        options=WHISPER_MODELS,
+        index=WHISPER_MODELS.index(default_model()) if default_model() in WHISPER_MODELS else 2,
+        help="Larger models are more accurate but slower. The first use of a size downloads it.",
+    )
+
     process_clicked = st.button(
         "🚀 Process",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         disabled=source_to_process is None or st.session_state.processing,
     )
 
     if st.session_state.result is not None:
-        if st.button("🔄 Start Over", use_container_width=True):
+        if st.button("🔄 Start Over", width="stretch"):
             reset_session()
             st.rerun()
 
@@ -148,8 +126,14 @@ if process_clicked and source_to_process:
     media_word = "audio" if is_audio else "video"
     status_label = f"Processing your {media_word}..."
 
+    temp_file_path = None
     with st.status(status_label, expanded=True) as status:
         try:
+            if uploaded_file is not None:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=Path(uploaded_file.name).suffix) as tmp:
+                    tmp.write(uploaded_file.getbuffer())
+                source_to_process = temp_file_path = tmp.name
+
             if is_audio:
                 st.write("🔊 Preparing your audio for analysis...")
             else:
@@ -159,7 +143,7 @@ if process_clicked and source_to_process:
             st.write("🧠 Generating summary, actions, decisions, and questions...")
             st.write("🔍 Indexing the content so you can chat with it...")
 
-            result = run_pipeline(source_to_process)
+            result = run_pipeline(source_to_process, whisper_model)
             st.session_state.result = result
 
             status.update(
@@ -201,17 +185,17 @@ else:
         ["📝 Summary", "✅ Actions", "🔑 Decisions", "❓ Questions", "📄 Full Text", "💬 Chat"]
     )
 
+    pdf_col, text_col, json_col, _ = st.columns([1, 1, 1, 3])
+    pdf_col.download_button("⬇ PDF", to_pdf(result), "summary.pdf", "application/pdf", width="stretch")
+    text_col.download_button("⬇ Text", to_text(result), "summary.txt", "text/plain", width="stretch")
+    json_col.download_button("⬇ JSON", to_json(result), "summary.json", "application/json", width="stretch")
+
     with tab_summary:
         st.markdown(result["summary"])
 
-    with tab_actions:
-        st.markdown(result["actions"])
-
-    with tab_decisions:
-        st.markdown(result["decisions"])
-
-    with tab_questions:
-        st.markdown(result["questions"])
+    for tab, (key, _heading, empty) in zip((tab_actions, tab_decisions, tab_questions), SECTIONS):
+        with tab:
+            st.markdown(items_to_markdown(result[key], empty))
 
     with tab_text:
         label = "Full audio-to-text output" if kind == "audio" else "Full spoken content"
